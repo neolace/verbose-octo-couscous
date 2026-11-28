@@ -1,0 +1,21 @@
+<Project>
+  <!-- Central package management: every NuGet version is pinned here. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Lambda runtime -->
+    <PackageVersion Include="Amazon.Lambda.Core" Version="3.3.0" />
+    <PackageVersion Include="Amazon.Lambda.Serialization.SystemTextJson" Version="3.0.0" />
+    <PackageVersion Include="AWS.Lambda.Powertools.Logging" Version="3.2.2" />
+    <PackageVersion Include="AWS.Lambda.Powertools.Metrics" Version="3.2.2" />
+    <PackageVersion Include="AWS.Lambda.Powertools.Tracing" Version="3.2.2" />
+    <PackageVersion Include="AWSSDK.SecretsManager" Version="4.1.1.1" />
+    <!-- Data access -->
+    <PackageVersion Include="AdoNetCore.AseClient" Version="0.19.2" />
+    <PackageVersion Include="Npgsql" Version="10.0.3" />
+    <PackageVersion Include="Polly.Core" Version="8.9.0" />
+    <!-- Tests -->
+    <PackageVersion Include="xunit.v3" Version="4.0.2" />
+  </ItemGroup>
+</Project>

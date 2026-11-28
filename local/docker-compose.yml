@@ -1,0 +1,63 @@
+# Local development stack: Sybase ASE (source) + PostgreSQL (stand-in for Aurora PostgreSQL).
+#
+#   docker compose -f local/docker-compose.yml --env-file local/.env up -d
+#
+# The Sybase image is a community build of SAP ASE Developer Edition and is for
+# LOCAL DEVELOPMENT ONLY. Check SAP's developer licence terms before use.
+name: sybase-aurora-etl
+
+services:
+  sybase:
+    image: datagrip/sybase:16.0
+    container_name: etl-sybase
+    ports:
+      - "${SYBASE_PORT:-5000}:5000"
+    environment:
+      SYBASE_DB: tradedb
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'source /opt/sybase/SYBASE.sh && echo \"select 1\ngo\" | isql -U sa -P myPassword -S MYSYBASE -b'"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 60s
+
+  sybase-seed:
+    image: datagrip/sybase:16.0
+    container_name: etl-sybase-seed
+    # Share the sybase container's network namespace so the image's default
+    # interfaces file (MYSYBASE -> localhost:5000) resolves.
+    network_mode: "service:sybase"
+    depends_on:
+      sybase:
+        condition: service_healthy
+    volumes:
+      - ../db/sybase/seed:/seed:ro
+    entrypoint:
+      - bash
+      - -c
+      - |
+        source /opt/sybase/SYBASE.sh
+        for f in /seed/*.sql; do
+          echo "applying $$f"
+          isql -U sa -P myPassword -S MYSYBASE -i "$$f" || exit 1
+        done
+    restart: "no"
+
+  postgres:
+    image: postgres:17.6
+    container_name: etl-postgres
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: etl
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      ETL_APP_PASSWORD: ${ETL_APP_PASSWORD:-etl_app_local}
+    volumes:
+      - ../db/aurora/migrations:/docker-entrypoint-initdb.d/migrations:ro
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/000_init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d etl"]
+      interval: 5s
+      timeout: 5s
+      retries: 20

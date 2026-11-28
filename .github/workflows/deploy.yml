@@ -1,0 +1,79 @@
+name: deploy
+
+# dev deploys automatically from the default branch; prod requires a manual run and the
+# "prod" GitHub environment's required reviewers. AWS access is via OIDC (no long-lived keys).
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ inputs.environment || 'dev' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.environment || 'dev' }}
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.environment || 'dev' }}
+    env:
+      ENV_NAME: ${{ inputs.environment || 'dev' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: infra/package-lock.json
+
+      - name: Unit tests
+        run: dotnet test --project tests/SybaseToAurora.Tests --configuration Release
+
+      - name: Build Lambda bundle
+        run: bash scripts/build-function.sh
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          # Per-environment secret, e.g. arn:aws:iam::<acct>:role/github-deploy-sybase-aurora-etl
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Install CDK dependencies
+        working-directory: infra
+        run: npm ci
+
+      - name: Synth (VPC/subnet lookup happens here; fails if cdk.context.json is stale vs. reality)
+        working-directory: infra
+        run: npx cdk synth -c env="${ENV_NAME}"
+
+      - name: Fail if the VPC lookup cache changed (commit cdk.context.json first)
+        run: git diff --exit-code infra/cdk.context.json
+
+      - name: Diff
+        working-directory: infra
+        run: npx cdk diff -c env="${ENV_NAME}"
+
+      - name: Deploy
+        working-directory: infra
+        run: npx cdk deploy -c env="${ENV_NAME}" --require-approval never --outputs-file cdk-outputs.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cdk-outputs-${{ env.ENV_NAME }}
+          path: infra/cdk-outputs.json
