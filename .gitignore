@@ -1,0 +1,28 @@
+# Claude Code local plugin data
+.claude/data/
+.claude/settings.local.json
+
+# .NET
+bin/
+obj/
+*.user
+TestResults/
+artifacts/
+
+# Node / CDK
+node_modules/
+infra/cdk.out/
+*.js.map
+infra/**/*.js
+!infra/jest.config.js
+infra/**/*.d.ts
+
+# Local env
+local/.env
+.env
+
+# IDE
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json

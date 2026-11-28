@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>SybaseToAurora.Function</AssemblyName>
+    <RootNamespace>SybaseToAurora.Function</RootNamespace>
+    <OutputType>Library</OutputType>
+    <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <!-- Lambda runs on Graviton (arm64): the RID and ReadyToRun are set only at publish time by
+         scripts/build-function.* so normal builds and tests stay portable. The ASE driver is not
+         trim/AOT safe: see docs/adr/0003. -->
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SybaseToAurora.Tests" />
+    <InternalsVisibleTo Include="SybaseToAurora.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Amazon.Lambda.Core" />
+    <PackageReference Include="Amazon.Lambda.Serialization.SystemTextJson" />
+    <PackageReference Include="AWS.Lambda.Powertools.Logging" />
+    <PackageReference Include="AWS.Lambda.Powertools.Metrics" />
+    <PackageReference Include="AWS.Lambda.Powertools.Tracing" />
+    <PackageReference Include="AWSSDK.SecretsManager" />
+    <PackageReference Include="AdoNetCore.AseClient" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Polly.Core" />
+  </ItemGroup>
+
+</Project>

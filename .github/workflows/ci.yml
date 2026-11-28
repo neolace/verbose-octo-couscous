@@ -1,0 +1,84 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dotnet:
+    name: .NET build + unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore SybaseToAurora.sln
+      - run: dotnet build SybaseToAurora.sln --configuration Release --no-restore
+      - run: dotnet test --project tests/SybaseToAurora.Tests --configuration Release --no-build
+
+  integration:
+    name: Integration tests (docker Sybase + Postgres)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Start databases
+        run: |
+          cp local/.env.example local/.env
+          docker compose -f local/docker-compose.yml --env-file local/.env up -d --wait sybase postgres
+          docker compose -f local/docker-compose.yml --env-file local/.env up --exit-code-from sybase-seed sybase-seed
+      - name: Run integration tests
+        env:
+          ETL_INTEGRATION: '1'
+        run: dotnet test --project tests/SybaseToAurora.IntegrationTests --configuration Release
+      - name: Database logs on failure
+        if: failure()
+        run: docker compose -f local/docker-compose.yml logs --no-color
+      - if: always()
+        run: docker compose -f local/docker-compose.yml down -v
+
+  infra:
+    name: CDK lint + tests (incl. cdk-nag)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: infra/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint
+      - run: npm test
+
+  docs:
+    name: Mermaid diagrams render
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Render every mermaid block
+        run: |
+          npm install --no-save @mermaid-js/mermaid-cli@11.17.1
+          echo '{"args":["--no-sandbox"]}' > /tmp/puppeteer.json
+          mkdir -p /tmp/mmd
+          for f in $(git ls-files '*.md'); do
+            npx mmdc -p /tmp/puppeteer.json -i "$f" -o "/tmp/mmd/$(echo "$f" | tr '/' '_')" -q
+          done
